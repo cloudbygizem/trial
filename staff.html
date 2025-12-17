@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Staff Panel</title>
+
+<style>
+body {
+  background: #0b0f19;
+  color: white;
+  font-family: Arial;
+  padding: 30px;
+}
+
+h2 {
+  text-align: center;
+  color: #00d4ff;
+}
+
+select {
+  display: block;
+  margin: 20px auto;
+  padding: 12px;
+  font-size: 18px;
+  border-radius: 6px;
+  border: none;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 20px;
+  font-size: 18px;
+}
+
+th {
+  background: #1f2937;
+  padding: 14px;
+  color: #00e5a8;
+}
+
+td {
+  padding: 12px;
+  border-bottom: 1px solid #374151;
+}
+
+tr:nth-child(even) { background: #111827; }
+
+button {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+}
+
+.done { background: #00e5a8; }
+.cancel { background: #fb7185; }
+</style>
+</head>
+
+<body>
+
+<h2>Waiting Patients</h2>
+
+<select id="staffHospital" onchange="loadStaffQueue()">
+  <option value="Mater Hospital" >Mater Hospital</option>
+  <option value="Saint James Hospital" selected>Saint James Hospital</option>
+</select>
+
+<table>
+<thead>
+<tr>
+  <th>Name</th>
+  <th>Hospital</th>
+  <th>Department</th>
+  <th>Status</th>
+  <th>Action</th>
+</tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc }
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDkEtKPCIPIjTpPQfqF-Ua7F53XIiJoDz4",
+  authDomain: "hospital-queue-system-b495b.firebaseapp.com",
+  projectId: "hospital-queue-system-b495b",
+  storageBucket: "hospital-queue-system-b495b.firebasestorage.app",
+  messagingSenderId: "155966418934",
+  appId: "1:155966418934:web:86b50b5b78d2fa718d61d7"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+let unsubscribe = null;
+
+window.loadStaffQueue = function () {
+  const hospital = document.getElementById("staffHospital").value;
+
+  if (unsubscribe) unsubscribe();
+
+  const q = query(
+    collection(db, "patients"),
+    where("hospital", "==", hospital),
+    where("status", "==", "WAITING")
+  );
+
+  unsubscribe = onSnapshot(q, snap => {
+    const tbody = document.getElementById("list");
+    tbody.innerHTML = "";
+
+    snap.forEach(d => {
+      const p = d.data();
+      tbody.innerHTML += `
+        <tr>
+          <td>${p.name}</td>
+          <td>${p.hospital}</td>
+          <td>${p.department}</td>
+          <td>${p.status}</td>
+          <td>
+            <button class="done" onclick="done('${d.id}')">Done</button>
+            <button class="cancel" onclick="cancel('${d.id}')">Cancel</button>
+          </td>
+        </tr>
+      `;
+    });
+  });
+};
+
+window.done = id => updateDoc(doc(db,'patients',id),{status:'DONE'});
+window.cancel = id => updateDoc(doc(db,'patients',id),{status:'CANCELLED'});
+
+loadStaffQueue();
+</script>
+
+</body>
+</html>

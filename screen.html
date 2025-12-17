@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Live Waiting Screen</title>
+
+<style>
+body {
+  background: #0b0f19;
+  color: #ffffff;
+  font-family: Arial, sans-serif;
+  padding: 30px;
+}
+
+h2 {
+  text-align: center;
+  font-size: 32px;
+  margin-bottom: 20px;
+  color: #00d4ff;
+}
+
+.filters {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+select {
+  padding: 12px 18px;
+  font-size: 18px;
+  border-radius: 6px;
+  border: none;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 22px;
+}
+
+th {
+  background: #1f2937;
+  padding: 15px;
+  color: #00e5a8;
+  font-size: 24px;
+}
+
+td {
+  padding: 14px;
+  border-bottom: 1px solid #374151;
+}
+
+tr:nth-child(even) { background: #111827; }
+tr:nth-child(odd) { background: #0b1220; }
+
+.index {
+  text-align: center;
+  font-weight: bold;
+  color: #facc15;
+}
+
+.time {
+  text-align: center;
+  font-weight: bold;
+  color: #fb7185;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Live Waiting List</h2>
+
+<div class="filters">
+  <!-- HASTANE -->
+  <select id="hospitalSelect">
+    <option value="Mater Hospital" >Mater Hospital</option>
+    <option value="Saint James Hospital" selected>Saint James Hospital</option>
+  </select>
+
+  <!-- BÖLÜM -->
+  <select id="departmentSelect">
+    <option value="Emergency" selected>Emergency</option>
+    <option value="Cardiology">Cardiology</option>
+    <option value="Internal Medicine">Internal Medicine</option>
+  </select>
+</div>
+
+<table>
+<thead>
+<tr>
+  <th class="index">Queue</th>
+  <th>Patient Name</th>
+  <th class="time">Status / Estimated Time</th>
+</tr>
+</thead>
+<tbody id="queue"></tbody>
+</table>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+/* Firebase config */
+const firebaseConfig = {
+  apiKey: "AIzaSyDkEtKPCIPIjTpPQfqF-Ua7F53XIiJoDz4",
+  authDomain: "hospital-queue-system-b495b.firebaseapp.com",
+  projectId: "hospital-queue-system-b495b",
+  storageBucket: "hospital-queue-system-b495b.firebasestorage.app",
+  messagingSenderId: "155966418934",
+  appId: "1:155966418934:web:86b50b5b78d2fa718d61d7"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* Bölüm bazlı bekleme süreleri (dakika) */
+const WAIT_TIMES = {
+  "Emergency": 10,
+  "Cardiology": 10,
+  "Internal Medicine": 10
+};
+
+async function loadQueue() {
+  const hospital = document.getElementById("hospitalSelect").value;
+  const department = document.getElementById("departmentSelect").value;
+  const perPatientTime = WAIT_TIMES[department];
+
+  const q = query(
+    collection(db, "patients"),
+    where("hospital", "==", hospital),
+    where("department", "==", department),
+    where("status", "==", "WAITING")
+  );
+
+  const snap = await getDocs(q);
+  const patients = [];
+
+  snap.forEach(d => {
+    const data = d.data();
+    data.id = d.id;
+    // createdAt yoksa 0 olarak ayarla
+    if(!data.createdAt) data.createdAt = { seconds: 0 };
+    patients.push(data);
+  });
+
+  // FIFO sıralama
+  patients.sort((a, b) => a.createdAt.seconds - b.createdAt.seconds);
+
+  const tbody = document.getElementById("queue");
+  tbody.innerHTML = "";
+
+  patients.forEach((p, i) => {
+    let timeDisplay = "";
+    if (i === 0) {
+      timeDisplay = "NOW";
+    } else if (i === 1) {
+      timeDisplay = "NEXT";
+    } else {
+      timeDisplay = `${i * perPatientTime} min`;
+    }
+
+    tbody.innerHTML += `
+      <tr>
+        <td class="index">${i + 1}</td>
+        <td>${p.name}</td>
+        <td class="time">${timeDisplay}</td>
+      </tr>
+    `;
+  });
+}
+
+document.getElementById("hospitalSelect").addEventListener("change", loadQueue);
+document.getElementById("departmentSelect").addEventListener("change", loadQueue);
+
+/* İlk yükleme */
+loadQueue();
+
+/* Otomatik yenileme */
+setInterval(loadQueue, 30000);
+</script>
+
+</body>
+</html>

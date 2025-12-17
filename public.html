@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Patient Registration</title>
+
+<style>
+body {
+  background: #0b0f19;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 40px;
+}
+
+/* CARD */
+.card {
+  background: #111827;
+  padding: 25px;
+  max-width: 420px;
+  margin: auto;
+  border-radius: 12px;
+  box-shadow: 0 0 15px rgba(0,0,0,0.4);
+}
+
+h2 {
+  text-align: center;
+  color: #00d4ff;
+}
+
+/* FORM */
+input {
+  width: 94%;
+  padding: 12px;
+  margin-top: 12px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: none;
+}
+
+select, button {
+  width: 100%;
+  padding: 12px;
+  margin-top: 12px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: none;
+}
+
+input, select {
+  background: #020617;
+  color: white;
+}
+
+button {
+  background: #00d4ff;
+  color: #020617;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* ============================
+   MODAL BACKDROP
+============================ */
+.popup-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(2,6,23,0.85);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+/* ============================
+   POPUP MODAL
+============================ */
+.popup {
+  background: #111827;
+  color: white;
+  width: 80%;
+  max-width: 900px;
+  padding: 40px;
+  border-radius: 16px;
+  text-align: center;
+  box-shadow: 0 0 30px rgba(0,0,0,0.6);
+}
+
+.popup h3 {
+  color: #00e5a8;
+  font-size: 32px;
+  margin-bottom: 20px;
+}
+
+.popup p {
+  font-size: 22px;
+  margin: 15px 0;
+}
+
+.popup button {
+  margin-top: 30px;
+  width: 220px;
+  font-size: 18px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+  <h2>Get Queue Number</h2>
+
+  <input id="name" placeholder="Patient Name">
+
+  <select id="hospital">
+    <option value="Saint James Hospital">Saint James Hospital</option>
+    <option value="Mater Hospital">Mater Hospital</option>
+  </select>
+
+  <select id="department">
+    <option value="Emergency">Emergency</option>
+    <option value="Cardiology">Cardiology</option>
+    <option value="Internal Medicine">Internal Medicine</option>
+  </select>
+
+  <button onclick="createPatient()">Submit</button>
+</div>
+
+<!-- ============================
+     POPUP OVERLAY
+============================ -->
+<div class="popup-overlay" id="popupOverlay">
+  <div class="popup" id="popup"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, addDoc, query, where, getDocs, serverTimestamp }
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDkEtKPCIPIjTpPQfqF-Ua7F53XIiJoDz4",
+  authDomain: "hospital-queue-system-b495b.firebaseapp.com",
+  projectId: "hospital-queue-system-b495b",
+  storageBucket: "hospital-queue-system-b495b.firebasestorage.app",
+  messagingSenderId: "155966418934",
+  appId: "1:155966418934:web:86b50b5b78d2fa718d61d7"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+window.createPatient = async function () {
+  const name = document.getElementById("name").value.trim();
+  const hospital = document.getElementById("hospital").value;
+  const department = document.getElementById("department").value;
+
+  if (!name) {
+    alert("Patient name is required");
+    return;
+  }
+
+  const q = query(
+    collection(db, "patients"),
+    where("hospital", "==", hospital),
+    where("department", "==", department),
+    where("status", "==", "WAITING")
+  );
+
+  const snap = await getDocs(q);
+  const waitingCount = snap.size;
+
+  await addDoc(collection(db, "patients"), {
+    name,
+    hospital,
+    department,
+    status: "WAITING",
+    createdAt: serverTimestamp()
+  });
+
+  const popup = document.getElementById("popup");
+  const overlay = document.getElementById("popupOverlay");
+
+  let message = "";
+
+  if (waitingCount === 0) {
+    message = `<p><b>You are next!</b> Please proceed to see the doctor.</p>`;
+  } else {
+    const estimatedTime = waitingCount * 10;
+    message = `
+      <p>People ahead of you: <b>${waitingCount}</b></p>
+      <p>Estimated waiting time: <b>${estimatedTime} minutes</b></p>
+    `;
+  }
+
+  popup.innerHTML = `
+    <h3>Registration Successful</h3>
+    ${message}
+    <button onclick="closePopup()">OK</button>
+  `;
+
+  overlay.style.display = "flex";
+  document.getElementById("name").value = "";
+};
+
+window.closePopup = function () {
+  document.getElementById("popupOverlay").style.display = "none";
+};
+</script>
+
+
+</body>
+</html>

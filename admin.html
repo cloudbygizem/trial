@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Admin Panel</title>
+
+<style>
+body {
+  background: #0b0f19;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 30px;
+}
+
+h1 {
+  text-align: center;
+  color: #00d4ff;
+  margin-bottom: 30px;
+}
+
+.container {
+  display: flex;
+  gap: 20px;
+}
+
+/* ============================
+   PANEL
+============================ */
+.panel {
+  width: 50%;
+  background: #111827;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 0 15px rgba(0,0,0,0.4);
+}
+
+h2 {
+  color: #00e5a8;
+  margin-top: 0;
+}
+
+h4 {
+  color: #9ca3af;
+}
+
+/* ============================
+   SCROLLABLE TABLE AREA
+============================ */
+.table-wrapper {
+  max-height: 350px;
+  overflow-y: auto;
+  margin-bottom: 20px;
+  border-radius: 8px;
+}
+
+/* ============================
+   FORM
+============================ */
+select {
+  width: 100%;
+  padding: 12px;
+  margin: 15px 0;
+  font-size: 16px;
+  background: #020617;
+  color: white;
+  border: none;
+  border-radius: 6px;
+}
+
+/* ============================
+   TABLE
+============================ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  background: #1f2937;
+  padding: 12px;
+  color: #00e5a8;
+  position: sticky;
+  top: 0;
+}
+
+td {
+  padding: 10px;
+  border-bottom: 1px solid #374151;
+}
+
+tr:nth-child(even) { background: #111827; }
+tr:nth-child(odd) { background: #0b1220; }
+
+/* ============================
+   BUTTONS
+============================ */
+button {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  font-weight: bold;
+  margin-right: 5px;
+}
+
+.done { background: #00e5a8; }
+.cancel { background: #facc15; }
+.delete { background: #fb7185; }
+.requeue { background: #38bdf8; }
+</style>
+</head>
+
+<body>
+
+<h1>Admin Panel</h1>
+
+<div class="container">
+
+  <!-- ============================
+       SAINT JAMES
+  ============================ -->
+  <div class="panel">
+    <h2>Saint James Hospital</h2>
+    <h4>All Patients</h4>
+    <div class="table-wrapper" id="merkezAll"></div>
+
+    <select onchange="loadDepartment('Saint James Hospital', this.value)">
+      <option value="">Select Department</option>
+      <option value="Emergency">Emergency</option>
+      <option value="Cardiology">Cardiology</option>
+      <option value="Internal Medicine">Internal Medicine</option>
+    </select>
+
+    <div class="table-wrapper" id="merkezDept"></div>
+  </div>
+
+  <!-- ============================
+       MATER
+  ============================ -->
+  <div class="panel">
+    <h2>Mater Hospital</h2>
+    <h4>All Patients</h4>
+    <div class="table-wrapper" id="sehirAll"></div>
+
+    <select onchange="loadDepartment('Mater Hospital', this.value)">
+      <option value="">Select Department</option>
+      <option value="Emergency">Emergency</option>
+      <option value="Cardiology">Cardiology</option>
+      <option value="Internal Medicine">Internal Medicine</option>
+    </select>
+
+    <div class="table-wrapper" id="sehirDept"></div>
+  </div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  query,
+  where,
+  getDocs,
+  updateDoc,
+  deleteDoc,
+  doc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDkEtKPCIPIjTpPQfqF-Ua7F53XIiJoDz4",
+  authDomain: "hospital-queue-system-b495b.firebaseapp.com",
+  projectId: "hospital-queue-system-b495b",
+  storageBucket: "hospital-queue-system-b495b.firebasestorage.app",
+  messagingSenderId: "155966418934",
+  appId: "1:155966418934:web:86b50b5b78d2fa718d61d7"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* ============================
+   TABLE BUILDER
+============================ */
+function buildTable(docs) {
+  let html = `
+    <table>
+      <tr>
+        <th>Name</th>
+        <th>Status</th>
+        <th>Time</th>
+        <th>Action</th>
+      </tr>
+  `;
+
+  docs.forEach(d => {
+    const p = d.data();
+    const time = p.createdAt ? p.createdAt.toDate().toLocaleString() : "-";
+
+    let actions = "";
+
+    if (p.status === "WAITING") {
+      actions = `
+        <button class="done" onclick="setStatus('${d.id}','DONE')">Done</button>
+        <button class="cancel" onclick="setStatus('${d.id}','CANCELLED')">Cancel</button>
+        <button class="delete" onclick="removePatient('${d.id}')">Delete</button>
+      `;
+    } else {
+      actions = `
+        <button class="requeue" onclick="requeuePatient('${d.id}')">Requeue</button>
+        <button class="delete" onclick="removePatient('${d.id}')">Delete</button>
+      `;
+    }
+
+    html += `
+      <tr>
+        <td>${p.name}</td>
+        <td>${p.status}</td>
+        <td>${time}</td>
+        <td>${actions}</td>
+      </tr>
+    `;
+  });
+
+  html += "</table>";
+  return html;
+}
+
+/* ============================
+   LOADERS
+============================ */
+async function loadAll() {
+  const snap = await getDocs(collection(db, "patients"));
+  const merkez = [];
+  const sehir = [];
+
+  snap.forEach(d => {
+    if (d.data().hospital === "Saint James Hospital") merkez.push(d);
+    if (d.data().hospital === "Mater Hospital") sehir.push(d);
+  });
+
+  document.getElementById("merkezAll").innerHTML = buildTable(merkez);
+  document.getElementById("sehirAll").innerHTML = buildTable(sehir);
+}
+
+window.loadDepartment = async function(hospital, department) {
+  if (!department) return;
+
+  const q = query(
+    collection(db, "patients"),
+    where("hospital", "==", hospital),
+    where("department", "==", department)
+  );
+
+  const snap = await getDocs(q);
+  const docs = [];
+  snap.forEach(d => docs.push(d));
+
+  if (hospital === "Saint James Hospital")
+    document.getElementById("merkezDept").innerHTML = buildTable(docs);
+  else
+    document.getElementById("sehirDept").innerHTML = buildTable(docs);
+};
+
+/* ============================
+   ACTIONS
+============================ */
+window.setStatus = async function(id, status) {
+  await updateDoc(doc(db,"patients",id), { status });
+  loadAll();
+};
+
+window.requeuePatient = async function(id) {
+  await updateDoc(doc(db,"patients",id), {
+    status: "WAITING",
+    createdAt: serverTimestamp()
+  });
+  loadAll();
+};
+
+window.removePatient = async function(id) {
+  if (confirm("Are you sure you want to delete this record?")) {
+    await deleteDoc(doc(db,"patients",id));
+    loadAll();
+  }
+};
+
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+
+</body>
+</html>
